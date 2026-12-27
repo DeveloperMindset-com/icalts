@@ -24,8 +24,8 @@ import {
  * 
  * ```
  * DESCRIPTION:This is a lo
- *    ng description
- *     that exists on a long line.
+ *  ng description
+ *   that exists on a long line.
  * ```
  * 
  * @example output:
@@ -40,19 +40,27 @@ import {
  * 
  */
 const preprocessing = (lines:string[]):string[] => {
-    let output:string[] = []
+    const output:string[] = []
 
-    for(let i=0;i<lines.length;i++){
-        const line = lines[i]
-    
-        if(line.startsWith(SPACE)){
-            output[output.length-1] += line.trim()
+    for(const line of lines){
+        if(line.startsWith(SPACE) || line.startsWith("\t")){
+            if(output.length) output[output.length-1] += line.slice(1)
         }else if(line){
             output.push(line)
         }
     }
 
     return output
+}
+
+// Colons and semicolons inside quoted parameters are part of the value.
+const findDelimiter = (line:string, delimiter:string, start = 0):number => {
+    let quoted = false
+    for(let i=start;i<line.length;i++){
+        if(line[i] === '"') quoted = !quoted
+        if(!quoted && line[i] === delimiter) return i
+    }
+    return -1
 }
 
 /**
@@ -148,7 +156,7 @@ const process = (lines:string[], intend:number = 0):TreeType => {
 
     for(let i=0;i<lines.length;i++){
         const line = lines[i]
-        const index = line.indexOf(COLON)
+        const index = findDelimiter(line, COLON)
 
         const key = line.substr(0, index)
         const value = line.substr(index + 1)
@@ -190,24 +198,24 @@ const process = (lines:string[], intend:number = 0):TreeType => {
 
 
 const processKeyValue = (key:string, value:string):KeyValue|null => {
-    if(key.includes(SEMICOLON)){
-        const keys = key.split(SEMICOLON)
-        const k = keys[0]
-        
-        let obj:KeyValue = {
-            key: k,
-            __value__: value
-        }
+    let separator = key.indexOf(SEMICOLON)
+    if(separator === -1) return null
 
-        for(let i=1;i<keys.length;i++){
-            const kv = keys[i].split(EQUAL)
-            const k = kv[0]
-            const v = kv[1]
-            obj[k] = v
-        }
-
-        return obj
+    const obj:KeyValue = {
+        key: key.slice(0, separator),
+        __value__: value
     }
 
-    return null
+    while(separator !== -1){
+        const start = separator + 1
+        separator = findDelimiter(key, SEMICOLON, start)
+        const parameter = key.slice(start, separator === -1 ? key.length : separator)
+        const equals = parameter.indexOf(EQUAL)
+        if(equals !== -1){
+            const name = parameter.slice(0, equals)
+            obj[name] = parameter.slice(equals + 1).replace(/^"([^"]*)"$/, "$1")
+        }
+    }
+
+    return obj
 }
